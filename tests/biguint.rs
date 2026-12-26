@@ -1339,6 +1339,22 @@ fn to_str_pairs() -> Vec<(BigUint, Vec<(u32, String)>)> {
 }
 
 #[test]
+fn test_bytes_round_trip() {
+    let bytes: Vec<u8> = (1..=100_u32).map(|i| (i * 37 % 251 + 1) as u8).collect();
+    for len in 1..=bytes.len() {
+        let mut bytes = bytes[..len].to_vec();
+        assert_eq!(BigUint::from_bytes_le(&bytes).to_bytes_le(), bytes);
+        assert_eq!(BigUint::from_bytes_be(&bytes).to_bytes_be(), bytes);
+
+        let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        let n = BigUint::from_str_radix(&hex, 16).unwrap();
+        assert_eq!(n.to_bytes_be(), bytes);
+        bytes.reverse();
+        assert_eq!(n.to_bytes_le(), bytes);
+    }
+}
+
+#[test]
 fn test_to_str_radix() {
     let r = to_str_pairs();
     for num_pair in r.iter() {

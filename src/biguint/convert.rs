@@ -615,10 +615,16 @@ pub(super) fn to_bitwise_digits_le(u: &BigUint, bits: u8) -> Vec<u8> {
         .unwrap_or(usize::MAX);
     let mut res = Vec::with_capacity(digits);
 
-    for mut r in u.data[..last_i].iter().cloned() {
-        for _ in 0..digits_per_big_digit {
-            res.push((r & mask) as u8);
-            r >>= bits;
+    if bits == 8 {
+        for r in &u.data[..last_i] {
+            res.extend_from_slice(&r.to_le_bytes());
+        }
+    } else {
+        for mut r in u.data[..last_i].iter().cloned() {
+            for _ in 0..digits_per_big_digit {
+                res.push((r & mask) as u8);
+                r >>= bits;
+            }
         }
     }
 
