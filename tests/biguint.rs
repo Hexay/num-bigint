@@ -1339,6 +1339,29 @@ fn to_str_pairs() -> Vec<(BigUint, Vec<(u32, String)>)> {
 }
 
 #[test]
+fn test_from_str_radix_large() {
+    for radix in [3, 10, 36] {
+        // More digits than the simple algorithm is used for.
+        for len in [9_728, 9_729, 20_000, 40_001] {
+            let digits: Vec<u8> = (0..len)
+                .map(|i: u32| (i.wrapping_mul(2_654_435_761) >> 16) as u8 % radix as u8)
+                .collect();
+            let expected = digits.chunks(500).fold(BigUint::ZERO, |n, chunk| {
+                let base = BigUint::from(radix).pow(chunk.len() as u32);
+                n * base + BigUint::from_radix_be(chunk, radix).unwrap()
+            });
+            assert_eq!(BigUint::from_radix_be(&digits, radix).unwrap(), expected);
+        }
+
+        let mut text = "1".to_string();
+        text.push_str(&"0".repeat(30_000));
+        let n = BigUint::from_str_radix(&text, radix).unwrap();
+        assert_eq!(n, BigUint::from(radix).pow(30_000_u32));
+        assert_eq!(n.to_str_radix(radix), text);
+    }
+}
+
+#[test]
 fn test_to_str_radix() {
     let r = to_str_pairs();
     for num_pair in r.iter() {

@@ -17,7 +17,7 @@ use core::convert::TryFrom;
 use core::str::FromStr;
 use num_integer::Integer;
 use num_traits::float::FloatCore;
-use num_traits::{FromPrimitive, Num, ToPrimitive, Zero};
+use num_traits::{FromPrimitive, Num, Pow, ToPrimitive, Zero};
 
 impl FromStr for BigUint {
     type Err = ParseBigIntError;
@@ -87,8 +87,48 @@ fn from_inexact_bitwise_digits_le(v: &[u8], bits: u8) -> BigUint {
     biguint_from_vec(data)
 }
 
-// Read little-endian radix digits
+// Read big-endian radix digits
 fn from_radix_digits_be(v: &[u8], radix: u32) -> BigUint {
+    // The O(n²) loop is faster for numbers of up to about `MIN_CHUNKS` big digits.
+    const MIN_CHUNKS: usize = 512;
+    const SMALL_CHUNKS: usize = 64;
+
+    let (base, power) = get_radix_base(radix);
+    if v.len() <= power * MIN_CHUNKS {
+        return from_radix_digits_be_small(v, radix);
+    }
+
+    // `big_bases[k]` is the radix to the power of `(power * SMALL_CHUNKS) << k`.
+    let mut big_bases = vec![BigUint::from(base).pow(SMALL_CHUNKS)];
+    while (power * SMALL_CHUNKS) << big_bases.len() < v.len() {
+        let last = &big_bases[big_bases.len() - 1];
+        big_bases.push(last * last);
+    }
+    from_radix_digits_be_divide_and_conquer(v, radix, power * SMALL_CHUNKS, &big_bases)
+}
+
+fn from_radix_digits_be_divide_and_conquer(
+    v: &[u8],
+    radix: u32,
+    small_len: usize,
+    big_bases: &[BigUint],
+) -> BigUint {
+    if v.len() <= small_len {
+        return from_radix_digits_be_small(v, radix);
+    }
+
+    let mut k = big_bases.len() - 1;
+    while small_len << k >= v.len() {
+        k -= 1;
+    }
+    let (high, low) = v.split_at(v.len() - (small_len << k));
+    let high = from_radix_digits_be_divide_and_conquer(high, radix, small_len, &big_bases[..=k]);
+    let low = from_radix_digits_be_divide_and_conquer(low, radix, small_len, &big_bases[..=k]);
+    high * &big_bases[k] + low
+}
+
+// Read big-endian radix digits for small numbers
+fn from_radix_digits_be_small(v: &[u8], radix: u32) -> BigUint {
     debug_assert!(!v.is_empty() && !radix.is_power_of_two());
     debug_assert!(v.iter().all(|&c| u32::from(c) < radix));
 
